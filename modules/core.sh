@@ -1,6 +1,7 @@
-# core — always installed: apt basics, gh, jq, git-lfs, uv, Bun (the only JS package manager: npm/npx
-# are shimmed to bun), Node runtime (if missing or < 20), pandoc, 1Password CLI (install only), and
-# a user-level SessionStart hook that runs a project's scripts/cloud/session-start.sh.
+# core — always installed: apt basics (zstd among them: Kryn packs run data and rival builds with it),
+# gh, jq, git-lfs, uv, Bun (the only JS package manager: npm/npx are shimmed to bun), Node runtime
+# (if missing or < 20), pandoc, 1Password CLI (install only), and a user-level SessionStart hook that
+# runs a project's scripts/cloud/session-start.sh.
 # Without root or passwordless sudo, gh, jq, git-lfs and pandoc are pinned release binaries in
 # $BIN/$OPT (~/.local) instead, and missing system packages are left to the image and named once.
 # With a read-only HOME (Codex Cloud) $BIN/$OPT are the writable prefix (lib/common.sh), installers
@@ -20,7 +21,7 @@ setup() {
   return $rc
 }
 
-CORE_APT="ca-certificates curl unzip xz-utils gnupg jq git git-lfs gh fontconfig"
+CORE_APT="ca-certificates curl unzip xz-utils zstd gnupg jq git git-lfs gh fontconfig"
 
 # As root or with passwordless sudo: apt. Without either (Codex Cloud builds as a plain user with
 # no sudo binary): gh, jq and git-lfs as pinned release binaries; the system packages that have no
@@ -33,7 +34,7 @@ core_packages() {
   core_gh || rc=1
   core_git_lfs || rc=1
   for p in ca-certificates:/etc/ssl/certs/ca-certificates.crt curl:curl unzip:unzip xz-utils:xz \
-           gnupg:gpg git:git fontconfig:fc-cache; do
+           zstd:zstd gnupg:gpg git:git fontconfig:fc-cache; do
     c="${p#*:}"; p="${p%%:*}"
     apt_installed "$p" || command -v "$c" >/dev/null 2>&1 || [ -e "$c" ] || missing+=("$p")
   done
