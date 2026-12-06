@@ -195,6 +195,9 @@ lgrun SessionEnd "$t/lg/none"; [ ! -e "$t/lg/none" ] && ok "log hook does nothin
 lgrun SessionEnd "$t/lg/out"; [ "$(tar -tzf "$t/lg/out/s1.tar.gz" 2>/dev/null | grep -c jsonl)" = 2 ] && ok "log hook keeps the transcript and its subagents" || no "log hook archive"
 echo '{"a":3}' >> "$t/lg/p/s1.jsonl"; lgrun Stop "$t/lg/out"; [ "$(tar -xzOf "$t/lg/out/s1.tar.gz" s1.jsonl | wc -l)" = 1 ] && ok "log hook waits 10 minutes between Stop copies" || no "log hook throttle"
 lgrun SessionEnd "$t/lg/out"; [ "$(tar -xzOf "$t/lg/out/s1.tar.gz" s1.jsonl | wc -l)" = 2 ] && ok "log hook always copies at SessionEnd" || no "log hook SessionEnd copy"
+mkdir -p "$t/lg/ship" "$t/lg/out2"; printf '#!/bin/sh\n[ "$1" = hook ] && cat > %s/got\n' "$t/lg/ship" > "$t/lg/ship/agent-logs-ship"; chmod +x "$t/lg/ship/agent-logs-ship"
+PATH="$t/lg/ship:$PATH" lgrun SessionEnd "$t/lg/out2"
+[ "$(jq -r .hook_event_name "$t/lg/ship/got" 2>/dev/null)" = SessionEnd ] && [ ! -e "$t/lg/out2/s1.tar.gz" ] && ok "log hook hands the event to agent-logs-ship when present" || no "log hook did not hand off"
 echo '{"hooks":{"SessionStart":[{"hooks":[{"command":"bash scripts/cloud/session-start.sh"}]}]}}' > "$t/hkrun/r/.claude/settings.json"
 [ -z "$(cd "$t/hkrun/r" && CLAUDE_CODE_REMOTE=true bash -c "$cmd")" ] && ok "session hook defers to the project's own hook" || no "session hook double-runs"
 
