@@ -117,6 +117,13 @@ out="$(cd "$F/r2" && env -u CLOUD_SETUP_HOME HOME="$F/home" CLOUD_SETUP_ROOTS="$
 [ "$(paste -sd'|' "$t/calls2")" = "stale --fetch-only|fresh --fetch-only" ] && grep -q 'session-layer=ok' <<<"$out" \
   && ! grep -q ERROR "$F/home/.local/share/cloud-env/setup-result" && ok "hand-off: a stale stub falls through to the next repo's" || no "hand-off stale stub: $out / $(cat "$t/calls2")"
 rm -f "$F/r2/a/scripts/cloud/env-setup.sh" "$F/r2/b/scripts/cloud/env-setup.sh" "$F/home/.cloud-env.source"; rm -rf "$HL"
+# No repo carries a stub (a repo with no shell in git): the session's cloud-env checkout beside the repos lends its stub/.
+HL="$t/layer3"; mkdir -p "$HL" "$F/r2/cloud-env/stub"; printf 'echo "install-time $*" >> "%s/calls3"\n' "$t" > "$HL/install-time.sh"
+printf 'echo "ce-stub $*" >> "%s/calls3"; echo "clone %s" > "$HOME/.cloud-env.source"\n' "$t" "$HL" > "$F/r2/cloud-env/stub/env-setup.sh"
+rm -f "$t/calls3"; out="$(cd "$F/r2" && env -u CLOUD_SETUP_HOME HOME="$F/home" CLOUD_SETUP_ROOTS="$F/r2/*" OP_CONNECT_HOST=https://op.test OP_CONNECT_TOKEN=t bash "$F/setup.sh")"
+[ "$(paste -sd'|' "$t/calls3")" = "ce-stub --fetch-only|install-time --repo $F/r2/a --repo $F/r2/b" ] && grep -q 'session-layer=ok' <<<"$out" \
+  && ok "hand-off: no repo stub → the cloud-env checkout's stub/env-setup.sh" || no "hand-off stubless: $out / $(cat "$t/calls3" 2>/dev/null)"
+rm -rf "$F/r2/cloud-env" "$HL"; rm -f "$F/home/.cloud-env.source"
 mkdir -p "$F/r2/a/n" "$F/r2/b/n"; printf 'node\n' >> "$F/r2/b/scripts/cloud/manifest"
 [ "$(REPO="$F/r2/a" REPOS="$F/r2/a
 $F/r2/b" bash -c ". '$here/lib/common.sh'; repos_wanting node")" = "$F/r2/b" ] && ok "per-repo modules act only on the repos that list them" || no "repos_wanting"
@@ -175,6 +182,11 @@ echo 'echo ran' > "$t/hkrun/r/scripts/cloud/session-start.sh"
 cmd="$(jq -r '.hooks.SessionStart[-1].hooks[0].command' "$hk")"
 [ "$(cd "$t/hkrun/r" && CLAUDE_CODE_REMOTE=true bash -c "$cmd")" = ran ] && ok "session hook runs the project's session-start" || no "session hook did not run"
 [ -z "$(cd "$t/hkrun/r" && env -u CLAUDE_CODE_REMOTE bash -c "$cmd")" ] && ok "session hook is a no-op outside remote sessions" || no "session hook ran locally"
+mkdir -p "$t/hkl/layer" "$t/hkl/p/scripts/cloud"; printf 'echo "layer $*"\n' > "$t/hkl/layer/session-start.sh"; echo rust > "$t/hkl/p/scripts/cloud/manifest"
+echo "clone $t/hkl/layer" > "$t/hkl/.cloud-env.source"
+[ "$(cd "$t/hkl/p" && HOME="$t/hkl" CLAUDE_PROJECT_DIR="$t/hkl/p" CLAUDE_CODE_REMOTE=true bash -c "${cmd//\/home\/\*\/\*/$t/hkl/none}")" = "layer --repo $t/hkl/p --platform claude" ] \
+  && ok "session hook: no stub anywhere → the recorded layer's session-start for the project" || no "session hook stubless"
+[ "$(cd "$t/hkrun/r" && HOME="$t/hkl" CLAUDE_CODE_REMOTE=true bash -c "$cmd")" = ran ] && ok "session hook: a repo stub wins over the recorded layer" || no "session hook stub vs layer"
 [ "$(jq '[.hooks.Stop[].hooks[].command, .hooks.SessionEnd[].hooks[].command | select(endswith("# cloud-setup"))] | length' "$hk")" = 2 ] && ok "log hook added once on Stop and SessionEnd" || no "log hook count"
 lg="$(jq -r '.hooks.SessionEnd[-1].hooks[0].command' "$hk")"; mkdir -p "$t/lg/p/s1/subagents" "$t/lg/out"
 echo '{"a":1}' > "$t/lg/p/s1.jsonl"; echo '{"b":2}' > "$t/lg/p/s1/subagents/x.jsonl"
