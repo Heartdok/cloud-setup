@@ -116,7 +116,8 @@ run_step() { # name command...: one step, bounded by what is left of the budget;
 
 # The hand-off to a private session layer, which this public repo knows only by its contract:
 #   - only with Connect configured (OP_CONNECT_HOST and OP_CONNECT_TOKEN set); otherwise a no-op
-#   - each repo's scripts/cloud/env-setup.sh, in order, runs with --fetch-only until one has
+#   - each repo's scripts/cloud/env-setup.sh (none: a cloned cloud-env's stub/env-setup.sh beside
+#     the repos), in order, runs with --fetch-only until one has
 #     recorded the layer (a repo can carry a stale stub from before a contract change): it fetches the
 #     layer (reading any credential it needs in memory) and records "<how> <dir>" in
 #     ~/.cloud-env.source (<prefix>/share/cloud-env/source with a read-only HOME; the prefix is
@@ -133,7 +134,14 @@ handoff() {
     args+=(--repo "$r")
     [ -f "$r/scripts/cloud/env-setup.sh" ] && stubs+=("$r/scripts/cloud/env-setup.sh")
   done <<< "$REPOS"
-  [ "${#stubs[@]}" -gt 0 ] || { echo "session layer: Connect set, but no repo has scripts/cloud/env-setup.sh; skipped" >> "$LOG"; return 0; }
+  # A repo that keeps no shell in git (only scripts/cloud/manifest) carries no stub: the session's own clone
+  # of Heartdok/cloud-env beside it lends its stub/env-setup.sh, the same file install-into-repo.sh copies.
+  if [ "${#stubs[@]}" -eq 0 ]; then
+    while IFS= read -r r; do
+      [ -n "$r" ] && [ -f "$(dirname "$r")/cloud-env/stub/env-setup.sh" ] && { stubs+=("$(dirname "$r")/cloud-env/stub/env-setup.sh"); break; }
+    done <<< "$REPOS"
+  fi
+  [ "${#stubs[@]}" -gt 0 ] || { echo "session layer: Connect set, but no repo has scripts/cloud/env-setup.sh and no cloud-env checkout beside them; skipped" >> "$LOG"; return 0; }
   # shellcheck disable=SC2088 # a label, not a path
   local mark="$HOME/.cloud-env.source" shown="~/.cloud-env.source"
   if [ "$RO_HOME" = 1 ]; then mark="$SHARE/source"; shown="$mark"; export CLOUD_SETUP_PREFIX="$CLOUD_PREFIX"; fi

@@ -124,8 +124,9 @@ status() { echo "node=$(ver node --version) uv=$(ver uv --version) bun=$(ver bun
 # Claude Code cloud threads may start outside any one project (every repo cloned side by side), so
 # a project's own SessionStart hook can go unloaded. This user-level hook runs the project's
 # scripts/cloud/session-start.sh instead: in Claude Code remote sessions only, and not when the
-# project's settings already run it. Tagged so reruns replace it rather than add another.
-CORE_SESSION_HOOK='[ "${CLAUDE_CODE_REMOTE:-}" = true ] || exit 0; p="${CLAUDE_PROJECT_DIR:-$PWD}"; grep -qs scripts/cloud/session-start.sh "$p/.claude/settings.json" && exit 0; for d in "$p" /home/*/* /root/*; do [ -f "$d/scripts/cloud/session-start.sh" ] && { bash "$d/scripts/cloud/session-start.sh"; break; }; done; true # cloud-setup'
+# project's settings already run it. A project with no stub (no shell in git) gets the session phase from the
+# layer the hand-off recorded in ~/.cloud-env.source, for its own manifest. Tagged so reruns replace it.
+CORE_SESSION_HOOK='[ "${CLAUDE_CODE_REMOTE:-}" = true ] || exit 0; p="${CLAUDE_PROJECT_DIR:-$PWD}"; grep -qs scripts/cloud/session-start.sh "$p/.claude/settings.json" && exit 0; for d in "$p" /home/*/* /root/*; do [ -f "$d/scripts/cloud/session-start.sh" ] && { bash "$d/scripts/cloud/session-start.sh"; exit 0; }; done; b="$(cut -d" " -f2 "$HOME/.cloud-env.source" 2>/dev/null)"; [ -f "$b/session-start.sh" ] && bash "$b/session-start.sh" --repo "$p" --platform claude; true # cloud-setup'
 # Session logs: the session layer's agent-logs-ship, when present, scrubs and ships them (it throttles
 # and backgrounds itself). Otherwise, in a project whose shared folder has opted in
 # (/mnt/project-files/.session-logs/ exists), copy this session's transcript and its subagents' into
