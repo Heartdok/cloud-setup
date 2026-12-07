@@ -584,4 +584,27 @@ cpmod() { env PATH="$CP/bin:$PATH" CLOUD_SETUP_HOME="$here" "$@" bash -c ". '$he
 : > "$CP/pip.log"; cpmod && [ ! -s "$CP/pip.log" ] && [ -z "$(env PATH="$CP/bin:$PATH" bash -c ". '$here/lib/common.sh'; run_module drift cpsat")" ] \
   && ok "cpsat: the pin present → no pip, no drift" || no "cpsat present: $(cat "$CP/pip.log")"
 
+# kryn-oracle: a fake rustup installs the pinned nightly; the link is made, repaired, and a real directory left alone
+KO="$t/kryn"; mkdir -p "$KO/home/.cargo/bin"; KO_PIN="$(. "$here/pins.env"; echo "$KRYN_NIGHTLY_PIN")"
+cat > "$KO/home/.cargo/bin/rustup" <<RS
+#!/bin/sh
+echo "\$*" >> "$KO/rustup.log"; [ -z "\${KO_FAIL:-}" ] || exit 1
+mkdir -p "$KO/home/.rustup/toolchains/\$3-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib"
+RS
+chmod +x "$KO/home/.cargo/bin/rustup"
+komod() { env HOME="$KO/home" KRYN_RUSTUP_LINK="$KO/kevin/.rustup" CLOUD_SETUP_HOME="$here" bash -c ". '$here/lib/common.sh'; run_module $1 kryn-oracle"; }
+! KO_FAIL=1 komod setup 2>/dev/null && [ "$(komod status)" = "kryn-oracle=missing" ] \
+  && ok "kryn-oracle: a failed toolchain install → non-zero, status missing" || no "kryn-oracle failed install: $(komod status)"
+komod setup && grep -q "toolchain install $KO_PIN --profile minimal -c rustc-dev,rust-src,llvm-tools-preview" "$KO/rustup.log" \
+  && [ "$(readlink "$KO/kevin/.rustup")" = "$KO/home/.rustup" ] && [ "$(komod status)" = "kryn-oracle=$KO_PIN" ] \
+  && [ -z "$(komod drift)" ] \
+  && ok "kryn-oracle: installs $KO_PIN, links the baked path to our rustup, no drift" || no "kryn-oracle install: $(cat "$KO/rustup.log"; ls -la "$KO/kevin")"
+: > "$KO/rustup.log"; rm "$KO/kevin/.rustup"
+[ "$(komod status)" = "kryn-oracle=FAIL(no-link:$KO/kevin/.rustup)" ] && [ "$(komod drift)" = kryn-oracle ] \
+  && komod session && [ "$(readlink "$KO/kevin/.rustup")" = "$KO/home/.rustup" ] && [ ! -s "$KO/rustup.log" ] \
+  && ok "kryn-oracle: a lost link reads FAIL and drift; the session relinks without reinstalling" || no "kryn-oracle relink: $(komod status)"
+rm "$KO/kevin/.rustup"; mkdir -p "$KO/kevin/.rustup/mine"
+! komod setup 2>/dev/null && [ -d "$KO/kevin/.rustup/mine" ] && [ ! -L "$KO/kevin/.rustup" ] \
+  && ok "kryn-oracle: a real directory without the nightly is left alone and named" || no "kryn-oracle real dir"
+
 exit $fail
