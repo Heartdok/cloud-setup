@@ -33,5 +33,13 @@ if [ -n "$series" ]; then
   if [ -n "$ver" ] && [ -n "$sha" ]; then set_pin BLENDER_PIN "$ver"; set_pin BLENDER_SHA256 "$sha"; else echo "keep BLENDER_PIN (no sha)"; fi
 fi
 
+depot="$(curl -fsS -o /dev/null -w '%{redirect_url}' https://dl.depot.dev/cli/download/linux/x86_64/latest | grep -oE '/v[0-9]+\.[0-9]+\.[0-9]+/' | tr -d /v)"
+if [ -n "$depot" ] && [ "$depot" != "$DEPOT_PIN" ]; then
+  da="$(curl -fsSL "https://dl-cdn.depot.dev/cli/v$depot/depot_${depot}_linux_amd64.tar.gz" | sha256sum | cut -d' ' -f1)"
+  dr="$(curl -fsSL "https://dl-cdn.depot.dev/cli/v$depot/depot_${depot}_linux_arm64.tar.gz" | sha256sum | cut -d' ' -f1)"
+  e3=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855   # sha256 of nothing: a failed download
+  if [ "$da" != "$e3" ] && [ "$dr" != "$e3" ]; then set_pin DEPOT_PIN "$depot"; set_pin DEPOT_SHA256_AMD64 "$da"; set_pin DEPOT_SHA256_ARM64 "$dr"; else echo "keep DEPOT_PIN (no sha)"; fi
+fi
+
 set_pin BLENDER_MCP_REF "$(git ls-remote https://projects.blender.org/lab/blender_mcp.git refs/heads/main | cut -f1)"
 git diff --stat -- pins.env
