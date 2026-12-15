@@ -607,4 +607,42 @@ rm "$KO/kevin/.rustup"; mkdir -p "$KO/kevin/.rustup/mine"
 ! komod setup 2>/dev/null && [ -d "$KO/kevin/.rustup/mine" ] && [ ! -L "$KO/kevin/.rustup" ] \
   && ok "kryn-oracle: a real directory without the nightly is left alone and named" || no "kryn-oracle real dir"
 
+# arbiter-tools: builds once from repo sources, caches digest, detects source drift, preserves lazy wrapper
+AT="$t/at"; mkdir -p "$AT/home/.cargo/bin" "$AT/repo/crates/tools/arbiter-tools/src" "$AT/repo/crates/toolkit/tools-release/src"
+echo 'lock-v1' > "$AT/repo/crates/tools/Cargo.lock"
+echo 'pkg-v1' > "$AT/repo/crates/tools/arbiter-tools/Cargo.toml"
+echo 'fn main(){}' > "$AT/repo/crates/tools/arbiter-tools/src/main.rs"
+echo 'rel-v1' > "$AT/repo/crates/toolkit/tools-release/Cargo.toml"
+echo 'pub fn x(){}' > "$AT/repo/crates/toolkit/tools-release/src/lib.rs"
+cat > "$AT/home/.cargo/bin/cargo" <<'CG'
+#!/bin/sh
+echo "$*" >> "$AT_LOG"
+[ -z "${AT_FAIL:-}" ] || exit 1
+td=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = --target-dir ]; then td="$2"; shift 2; else shift; fi
+done
+mkdir -p "$td/release"
+printf '#!/bin/sh\necho fake-arbiter-tools\n' > "$td/release/arbiter-tools"
+chmod +x "$td/release/arbiter-tools"
+CG
+chmod +x "$AT/home/.cargo/bin/cargo"
+atmod() { env -u CLOUD_SETUP_BIN -u CLOUD_SETUP_OPT HOME="$AT/home" REPO="$AT/repo" REPOS="$AT/repo" AT_LOG="$AT/cargo.log" CLOUD_SETUP_HOME="$here" bash -c ". '$here/lib/common.sh'; run_module $1 arbiter-tools"; }
+[ "$(lib 'requires_of arbiter-tools')" = rust ] && ok "arbiter-tools: requires rust" || no "arbiter-tools requires"
+! AT_FAIL=1 atmod setup 2>/dev/null && [ "$(atmod status)" = "arbiter-tools=missing" ] \
+  && ok "arbiter-tools: failed cargo build → non-zero, status missing" || no "arbiter-tools failed build"
+: > "$AT/cargo.log"
+atmod setup && [ -x "$AT/home/.local/opt/arbiter-tools/bin/arbiter-tools" ] && [ -x "$AT/home/.local/bin/arbiter-tools" ] \
+  && [ -z "$(atmod drift)" ] && grep -q -- "-p arbiter-tools" "$AT/cargo.log" \
+  && ok "arbiter-tools: builds once, links into BIN, no drift" || no "arbiter-tools setup: $(atmod status)"
+: > "$AT/cargo.log"
+atmod setup && [ ! -s "$AT/cargo.log" ] && ok "arbiter-tools: unchanged source skips rebuild" || no "arbiter-tools idempotent"
+echo 'pub fn x(){ let _ = 1; }' > "$AT/repo/crates/toolkit/tools-release/src/lib.rs"
+[ "$(atmod drift)" = arbiter-tools ] && atmod reconcile && [ -s "$AT/cargo.log" ] && [ -z "$(atmod drift)" ] \
+  && ok "arbiter-tools: source change triggers drift and reconcile rebuild" || no "arbiter-tools drift"
+printf '#!/bin/sh\n# cloud-env arbiter-tools wrapper\nexit 0\n' > "$AT/home/.local/bin/arbiter-tools"
+chmod +x "$AT/home/.local/bin/arbiter-tools"
+atmod session && grep -q 'cloud-env arbiter-tools wrapper' "$AT/home/.local/bin/arbiter-tools" \
+  && ok "arbiter-tools: session preserves cloud-env lazy wrapper" || no "arbiter-tools wrapper preserved"
+
 exit $fail
