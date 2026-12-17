@@ -187,6 +187,10 @@ echo "clone $t/hkl/layer" > "$t/hkl/.cloud-env.source"
 [ "$(cd "$t/hkl/p" && HOME="$t/hkl" CLAUDE_PROJECT_DIR="$t/hkl/p" CLAUDE_CODE_REMOTE=true bash -c "${cmd//\/home\/\*\/\*/$t/hkl/none}")" = "layer --repo $t/hkl/p --platform claude" ] \
   && ok "session hook: no stub anywhere → the recorded layer's session-start for the project" || no "session hook stubless"
 [ "$(cd "$t/hkrun/r" && HOME="$t/hkl" CLAUDE_CODE_REMOTE=true bash -c "$cmd")" = ran ] && ok "session hook: a repo stub wins over the recorded layer" || no "session hook stub vs layer"
+mkdir -p "$t/hkc/home" "$t/hkc/cloud-env/stub" "$t/hkc/p/scripts/cloud"; printf 'echo "clone $*"\n' > "$t/hkc/cloud-env/session-start.sh"; : > "$t/hkc/cloud-env/stub/env-setup.sh"; echo rust > "$t/hkc/p/scripts/cloud/manifest"
+c2="${cmd//\/home\/\*\/\*/$t/hkc/none}"; c2="${c2//\/home\/\*\/cloud-env/$t/hkc/cloud-env}"; c2="${c2//\/root\/cloud-env/$t/hkc/none}"
+[ "$(cd "$t/hkc/p" && HOME="$t/hkc/home" CLAUDE_PROJECT_DIR="$t/hkc/p" CLAUDE_CODE_REMOTE=true bash -c "$c2")" = "clone --repo $t/hkc/p --platform claude" ] \
+  && ok "session hook: nothing recorded → the cloned cloud-env's session-start" || no "session hook clone fallback"
 [ "$(jq '[.hooks.Stop[].hooks[].command, .hooks.SessionEnd[].hooks[].command | select(endswith("# cloud-setup"))] | length' "$hk")" = 2 ] && ok "log hook added once on Stop and SessionEnd" || no "log hook count"
 lg="$(jq -r '.hooks.SessionEnd[-1].hooks[0].command' "$hk")"; mkdir -p "$t/lg/p/s1/subagents" "$t/lg/out"
 echo '{"a":1}' > "$t/lg/p/s1.jsonl"; echo '{"b":2}' > "$t/lg/p/s1/subagents/x.jsonl"
