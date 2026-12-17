@@ -134,7 +134,7 @@ same budget). A project's Bun version (`.bun-version`, or `"packageManager": "bu
 | `kryn-oracle` | the sysroot the frozen Kryn oracle expects: `KRYN_NIGHTLY_PIN` with `rustc-dev`, `rust-src`, `llvm-tools-preview` in our rustup, and the link `KRYN_RUSTUP_LINK` (default `/home/kevin/.rustup`, baked into the binary) to it; without the link every oracle check fails or reads UNKNOWN. The binary is a private asset fetched by a repo's session layer (pulls in `rust`) |
 | `arbiter-tools` | builds the repo's `arbiter-tools` release CLI into `$OPT/arbiter-tools` and links it into `$BIN` (rebuilt only when `arbiter-tools` or `tools-release` sources change) so sessions can sync prebuilt verified `bench` and `ops` binaries from R2 or rivendell's local store without compiling them (pulls in `rust`) |
 | `rust` | a user-space Rust toolchain from our own rustup (never the image's): each repo's `rust-toolchain[.toml]` pin, else stable minimal. In `~/.cargo` + `~/.rustup`, or `<prefix>/opt/{cargo,rustup}` with a read-only HOME; wrappers for `cargo`, `rustc`, `rustup`, `rustfmt`, `cargo-clippy`, `clippy-driver`, `rustdoc` in the bin dir set `RUSTUP_HOME`/`CARGO_HOME`, so `<prefix>/bin` on `PATH` is enough; `CARGO_HOME` is named by the link `/opt/cargo` where one can be made, so a `target/` built on another machine with the same link stays fresh |
-| `tailscale` | the Tailscale client, installed only |
+| `tailscale` | the Tailscale client (installed only), plus ssh and OpenBSD netcat for reaching tailnet hosts through its SOCKS5 proxy |
 | `depot` | the Depot CLI (`DEPOT_PIN`), release sha256-verified, for Depot CI and its runners. No sign-in |
 
 Nothing here signs in to anything or reads a secret: credentials don't exist yet when a setup script
